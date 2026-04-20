@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Color Theory Quiz 2026</title>
+    <style>
+        :root {
+            --bg: #f8f9fa; 
+            --card: #ffffff;
+            --text-main: #2d3436;
+            --accent-correct: #00b894;
+            --accent-wrong: #d63031;
+            --star-gold: #f1c40f;
+            --star-empty: #dfe6e9;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .locked { pointer-events: none; opacity: 0.8; }
+
+        .game-card {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.06);
+            text-align: center;
+            width: 380px;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+
+        h1 { font-weight: 800; font-size: 1.1rem; letter-spacing: 1px; margin: 0; color: #636e72; }
+        .level-badge { font-size: 0.7rem; background: #eee; padding: 2px 8px; border-radius: 10px; vertical-align: middle; }
+        .stage-info { font-size: 0.85rem; color: #b2bec3; margin-bottom: 20px; font-weight: 600; }
+
+        .color-box {
+            width: 120px;
+            height: 120px;
+            margin: 1.5rem auto;
+            border-radius: 20px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+        }
+
+        .color-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 2rem;
+        }
+
+        .color-btn {
+            padding: 12px;
+            border: 1.5px solid #dfe6e9;
+            background: #ffffff;
+            color: var(--text-main);
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .color-btn:hover { border-color: #636e72; }
+
+        /* Stars */
+        .stars { font-size: 2rem; margin-bottom: 10px; }
+        .star { color: var(--star-empty); }
+        .star.filled { color: var(--star-gold); }
+
+        /* History Log */
+        .history-container {
+            margin-top: 25px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+            text-align: left;
+        }
+        .history-title { font-size: 0.7rem; font-weight: 800; color: #b2bec3; text-transform: uppercase; margin-bottom: 10px; }
+        .history-list {
+            max-height: 100px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        .history-item { padding: 4px 0; border-bottom: 1px dashed #f1f2f6; display: flex; justify-content: space-between; }
+        .log-correct { color: var(--accent-correct); font-weight: bold; }
+        .log-wrong { color: var(--accent-wrong); font-weight: bold; }
+
+        #feedback {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 4rem; font-weight: 900;
+            pointer-events: none; opacity: 0; z-index: 100;
+        }
+
+        .pop-animation { animation: popIn 0.8s forwards; }
+        @keyframes popIn {
+            0% { opacity: 0; transform: translate(-50%, -40%) scale(0.7); }
+            50% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -60%) scale(0.9); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="feedback"></div>
+
+    <div class="game-card" id="game-ui">
+        <h1>COLOR STUDIO <span class="level-badge" id="level-display">LVL 1</span></h1>
+        <div class="stage-info" id="stage-text">STAGE 01 / 10</div>
+        <div class="color-box" id="color-box"></div>
+        <div class="color-grid" id="options"></div>
+        
+        <div class="history-container">
+            <div class="history-title">Session History</div>
+            <ul class="history-list" id="history-list"></ul>
+        </div>
+
+        <div style="margin-top:15px; font-size:0.75rem; color:#b2bec3; display:flex; justify-content:space-between;">
+            <span>SCORE: <b id="score">0</b></span>
+            <span>ATTEMPTS: <b id="attempts">0</b></span>
+        </div>
+    </div>
+
+    <script>
+        const colorPool = [
+            { name: "Red", hex: "#FF0000" }, { name: "Blue", hex: "#0000FF" },
+            { name: "Yellow", hex: "#FFFF00" }, { name: "Orange", hex: "#FF8C00" },
+            { name: "Green", hex: "#008000" }, { name: "Purple", hex: "#800080" },
+            { name: "Teal", hex: "#008080" }, { name: "Magenta", hex: "#FF00FF" },
+            { name: "Lime", hex: "#32CD32" }, { name: "Indigo", hex: "#4B0082" }
+        ];
+
+        let currentLevel = 1;
+        let currentStage = 1;
+        let score = 0;
+        let totalAttempts = 0;
+        let target = {};
+
+        // Sound Synthesis Functions
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'correct') {
+                osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+                osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            } else {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(110, audioCtx.currentTime); // A2
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            }
+        }
+
+        function updateHistory(name, isCorrect) {
+            const list = document.getElementById('history-list');
+            const item = document.createElement('li');
+            item.className = 'history-item';
+            item.innerHTML = `
+                <span>Guess: ${name}</span>
+                <span class="${isCorrect ? 'log-correct' : 'log-wrong'}">${isCorrect ? '✓' : '✗'}</span>
+            `;
+            list.prepend(item);
+        }
+
+        function nextStage() {
+            if (currentStage > 10) {
+                renderEnd();
+                return;
+            }
+            document.getElementById('game-ui').classList.remove('locked');
+            document.getElementById('stage-text').innerText = `STAGE ${currentStage < 10 ? '0'+currentStage : currentStage} / 10`;
+            
+            target = colorPool[Math.floor(Math.random() * colorPool.length)];
+            document.getElementById('color-box').style.backgroundColor = target.hex;
+
+            let choices = [target];
+            while (choices.length < 4) {
+                let random = colorPool[Math.floor(Math.random() * colorPool.length)];
+                if (!choices.find(c => c.name === random.name)) choices.push(random);
+            }
+            choices.sort(() => Math.random() - 0.5);
+
+            const grid = document.getElementById('options');
+            grid.innerHTML = "";
+            choices.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = 'color-btn';
+                btn.innerText = c.name;
+                btn.onclick = () => check(c.name);
+                grid.appendChild(btn);
+            });
+        }
+
+        function check(name) {
+            const feed = document.getElementById('feedback');
+            const ui = document.getElementById('game-ui');
+            ui.classList.add('locked');
+            
+            feed.classList.remove('pop-animation');
+            void feed.offsetWidth; 
+            
+            totalAttempts++;
+            document.getElementById('attempts').innerText = totalAttempts;
+
+            if (name === target.name) {
+                playSound('correct');
+                updateHistory(name, true);
+                score++;
+                currentStage++;
+                feed.innerText = "NICE!";
+                feed.style.color = "var(--accent-correct)";
+                document.getElementById('score').innerText = score;
+                feed.classList.add('pop-animation');
+                setTimeout(nextStage, 1000);
+            } else {
+                playSound('wrong');
+                updateHistory(name, false);
+                feed.innerText = "BUZZ!";
+                feed.style.color = "var(--accent-wrong)";
+                feed.classList.add('pop-animation');
+                setTimeout(() => ui.classList.remove('locked'), 1000);
+            }
+        }
+
+        function renderEnd() {
+            const ui = document.getElementById('game-ui');
+            const accuracy = (score / 10) * 100;
+            let stars = 0;
+            let canProceed = false;
+
+            if (accuracy === 100) { stars = 3; canProceed = true; }
+            else if (accuracy >= 75) { stars = 2; canProceed = true; }
+            else if (accuracy >= 50) { stars = 1; canProceed = true; }
+            else { stars = 0; canProceed = false; }
+
+            let starHtml = '';
+            for(let i=1; i<=3; i++) {
+                starHtml += `<span class="star ${i <= stars ? 'filled' : ''}">★</span>`;
+            }
+
+            ui.innerHTML = `
+                <div class="stars">${starHtml}</div>
+                <h1 style="color:${canProceed ? 'var(--accent-correct)' : 'var(--accent-wrong)'}">
+                    ${canProceed ? 'LEVEL PASSED' : 'LEVEL FAILED'}
+                </h1>
+                <p style="margin: 10px 0; color:#636e72">${score}/10 Correct (${accuracy}%)</p>
+                
+                ${canProceed && currentLevel < 100 
+                    ? `<button class="color-btn" style="width:100%; background:var(--accent-correct); color:white; border:none" onclick="startNextLevel()">NEXT LEVEL</button>`
+                    : `<button class="color-btn" style="width:100%; background:var(--accent-wrong); color:white; border:none" onclick="location.reload()">TRY AGAIN</button>`
+                }
+            `;
+        }
+
+        window.startNextLevel = function() {
+            currentLevel++;
+            currentStage = 1;
+            score = 0;
+            totalAttempts = 0;
+            resetUI();
+            nextStage();
+        };
+
+        function resetUI() {
+            document.body.innerHTML = `
+                <div id="feedback"></div>
+                <div class="game-card" id="game-ui">
+                    <h1>COLOR STUDIO <span class="level-badge" id="level-display">LVL ${currentLevel}</span></h1>
+                    <div class="stage-info" id="stage-text">STAGE 01 / 10</div>
+                    <div class="color-box" id="color-box"></div>
+                    <div class="color-grid" id="options"></div>
+                    <div class="history-container">
+                        <div class="history-title">Session History</div>
+                        <ul class="history-list" id="history-list"></ul>
+                    </div>
+                    <div style="margin-top:15px; font-size:0.75rem; color:#b2bec3; display:flex; justify-content:space-between;">
+                        <span>SCORE: <b id="score">0</b></span>
+                        <span>ATTEMPTS: <b id="attempts">0</b></span>
+                    </div>
+                </div>
+            `;
+        }
+
+        nextStage();
+    </script>
+</body>
+</html>
